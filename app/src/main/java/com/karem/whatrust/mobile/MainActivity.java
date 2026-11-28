@@ -1,0 +1,19 @@
+package com.karem.whatrust.mobile;
+import android.app.*; import android.os.*; import android.content.*; import android.net.Uri; import android.webkit.*; import android.widget.*; import android.view.*; import java.io.*; import java.nio.charset.StandardCharsets;
+public class MainActivity extends Activity {
+ WebView web; ValueCallback<Uri[]> chooser; String privacy=""; static final String HOME="https://web.whatsapp.com/";
+ boolean trusted(String s){return s!=null && "https".equals(Uri.parse(s).getScheme()) && "web.whatsapp.com".equals(Uri.parse(s).getHost());}
+ @Override public void onCreate(Bundle b){super.onCreate(b);
+ try(InputStream in=getAssets().open("privacy.js")){privacy=new String(in.readAllBytes(),StandardCharsets.UTF_8);}catch(Exception e){Toast.makeText(this,"Privacy script unavailable",Toast.LENGTH_LONG).show();}
+ LinearLayout root=new LinearLayout(this);root.setOrientation(1); LinearLayout bar=new LinearLayout(this);bar.setBackgroundColor(0xff075e54);root.addView(bar);
+ Button reload=new Button(this);reload.setText("Reload");bar.addView(reload);reload.setOnClickListener(v->web.reload()); Button p=new Button(this);p.setText("Privacy");bar.addView(p);p.setOnClickListener(v->{if(trusted(web.getUrl()))web.evaluateJavascript("window.__whatrustPrivacy && window.__whatrustPrivacy.panel()",null);});
+ Button zoom=new Button(this);zoom.setText("Zoom");bar.addView(zoom);zoom.setOnClickListener(v->web.zoomIn()); Button out=new Button(this);out.setText("−");bar.addView(out);out.setOnClickListener(v->web.zoomOut());
+ web=new WebView(this);root.addView(web,new LinearLayout.LayoutParams(-1,0,1));setContentView(root); WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setUseWideViewPort(true);s.setLoadWithOverviewMode(true);s.setBuiltInZoomControls(true);s.setDisplayZoomControls(false);s.setAllowFileAccess(false);s.setAllowContentAccess(true);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+ String ua=s.getUserAgentString();java.util.regex.Matcher m=java.util.regex.Pattern.compile("Chrome/([0-9.]+)").matcher(ua);String version=m.find()?m.group(1):"131.0.0.0";s.setUserAgentString("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/"+version+" Safari/537.36");CookieManager.getInstance().setAcceptCookie(true);
+ web.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){if(!r.isForMainFrame())return false;String u=r.getUrl().toString();if(trusted(u))return false;if("https".equals(r.getUrl().getScheme()))try{startActivity(new Intent(Intent.ACTION_VIEW,r.getUrl()));}catch(Exception ignored){}return true;} @Override public void onPageFinished(WebView w,String u){if(trusted(u)&&trusted(w.getUrl()))w.evaluateJavascript("window.__WR_LANG='en';\n"+privacy,null);CookieManager.getInstance().flush();}});
+ web.setWebChromeClient(new WebChromeClient(){@Override public boolean onShowFileChooser(WebView w,ValueCallback<Uri[]> c,FileChooserParams f){if(chooser!=null)chooser.onReceiveValue(null);chooser=c;try{startActivityForResult(f.createIntent(),42);return true;}catch(Exception e){chooser=null;return false;}} @Override public void onPermissionRequest(PermissionRequest r){r.deny();}});
+ if(b==null||web.restoreState(b)==null)web.loadUrl(HOME);
+ }
+ @Override protected void onActivityResult(int r,int c,Intent d){super.onActivityResult(r,c,d);if(r==42&&chooser!=null){chooser.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(c,d));chooser=null;}}
+ @Override protected void onSaveInstanceState(Bundle b){web.saveState(b);super.onSaveInstanceState(b);} @Override protected void onPause(){CookieManager.getInstance().flush();web.onPause();super.onPause();} @Override protected void onResume(){super.onResume();if(web!=null)web.onResume();} @Override public void onBackPressed(){if(web.canGoBack())web.goBack();else super.onBackPressed();}
+}
